@@ -1,6 +1,6 @@
 # PeanutMap API Docs
 
-Standalone, English-language [Scalar](https://scalar.com/products/api-references/integrations/html-js) API reference for **api-docs.peanutmap.org**.
+Standalone, multilingual [Scalar](https://scalar.com/products/api-references/integrations/html-js) API reference for **api-docs.peanutmap.org**.
 The website links here; this project is built and deployed independently of Frontend-User and BackendApi.
 
 ## Local development
@@ -55,7 +55,13 @@ The projection retains the original request/response definitions, selects 12 exp
 `spec/provenance.json` records source/output SHA-256 hashes and import time; it contains no local absolute path.
 Do not independently edit field definitions here or fetch an unversioned spec during production builds.
 
-Edit introductory guides in `content/overview.md`. The build embeds this English guide in OpenAPI's description.
+The site supports English, Simplified Chinese, Traditional Chinese, and Russian. On first visit it follows `navigator.languages`; the header language selector can override or restore browser detection. Manual preferences are stored locally when storage is available.
+
+Edit the English introduction in `content/overview.md` and translations in `content/{zh,zh-TW,ru}/overview.md`. Each translated `messages.json` covers endpoint summaries, field descriptions, and tags. Missing translations fail the build; protocol field names, scopes, routes, and constraints remain unchanged. Scalar's built-in UI localization uses the same selected language.
+
+The build generates `/openapi/{en,zh,zh-TW,ru}.json` and an English `/openapi.json` for compatibility. Header downloads follow the active language. Translated tags use `x-displayName` so operation anchors remain stable when switching languages.
+
+The fixed header measures its rendered height with ResizeObserver and passes `--scalar-custom-header-height` to Scalar so anchors, navigation, and mobile layouts clear the header. The favicon is shared with the PeanutMap website (`public/favicon.ico`).
 Scalar renders endpoint navigation, schema details, search, JSON download, and built-in multilingual request snippets, including cURL, Java, Node.js, Python, Go, and other supported clients.
 There are no hand-written per-language demo downloads.
 
@@ -72,9 +78,9 @@ Enabling the live client later requires reviewing the production API's exact all
 ## Structure
 
 - `spec/`: versioned public contract and provenance.
-- `content/`: human-written English introduction and integration guidance.
+- `content/`: English introduction, translated guides, and descriptive text catalogs.
 - `scripts/`: public projection, validation, build, and local preview.
-- `src/`: thin HTML shell, Scalar configuration, and site styles.
+- `src/`: thin HTML shell, Scalar wiring, locale policy, header labels, and styles.
 - `public/`: favicon and Cloudflare Pages response headers.
 - `tests/`: public-contract boundary and request-example checks.
 
