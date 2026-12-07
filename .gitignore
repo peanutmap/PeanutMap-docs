@@ -1,0 +1,14 @@
+.DS_Store
+*.log
+.tmp/
+.rt-worktrees/
+.codegraph/
+
+node_modules/
+dist/
+build/
+target/
+
+.env
+.env.*
+!.env.example
