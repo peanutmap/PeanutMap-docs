@@ -1,6 +1,9 @@
 import { languages, LANGUAGE_KEY, readPreference, resolveLocale } from './locale-policy.mjs'
 import { headerMessages } from './header-messages.mjs'
 import { createLanguageMenu } from './language-menu.mjs'
+import { writeMarkdown } from './clipboard.mjs'
+
+globalThis.PeanutMapClipboard = Object.freeze({ writeMarkdown })
 
 let preference = 'auto'
 try { preference = readPreference(localStorage.getItem(LANGUAGE_KEY)) } catch { /* Storage is optional. */ }
