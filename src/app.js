@@ -1,11 +1,16 @@
 import { languages, LANGUAGE_KEY, readPreference, resolveLocale } from './locale-policy.mjs'
 import { headerMessages } from './header-messages.mjs'
+import { createLanguageMenu } from './language-menu.mjs'
 
-const select = document.querySelector('#language')
 let preference = 'auto'
 try { preference = readPreference(localStorage.getItem(LANGUAGE_KEY)) } catch { /* Storage is optional. */ }
 let reference
 let activeLocale
+const languageMenu = createLanguageMenu(value => {
+  preference = readPreference(value)
+  try { localStorage.setItem(LANGUAGE_KEY, preference) } catch { /* Keep selection in memory. */ }
+  applyLanguage()
+})
 
 function applyLanguage() {
   const locale = resolveLocale(preference, navigator.languages?.length ? navigator.languages : [navigator.language])
@@ -16,10 +21,7 @@ function applyLanguage() {
   document.querySelector('nav').setAttribute('aria-label', messages.navigation)
   document.querySelector('[data-key]').textContent = messages.key
   document.querySelector('[data-website]').textContent = messages.website
-  document.querySelector('[data-language]').textContent = messages.language
-  select.setAttribute('aria-label', messages.language)
-  select.options[0].textContent = messages.auto
-  select.value = preference
+  languageMenu.update(preference, locale, messages)
   const url = `/openapi/${locale}.json`
   document.querySelector('[data-download]').href = url
   document.querySelector('[data-download]').textContent = messages.download
@@ -33,7 +35,7 @@ function applyLanguage() {
     showDeveloperTools: 'never', persistAuth: false, telemetry: false,
     agent: { disabled: true }, proxyUrl: '', defaultHttpClient: 'shell/curl',
     featuredClients: ['shell/curl', 'java/nethttp', 'node/fetch', 'python/python3', 'go/native'],
-    documentDownloadType: 'json',
+    documentDownloadType: 'json', persistSelectedClient: false,
     customCss: '.scalar-api-reference { --scalar-font: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; --scalar-font-code: ui-monospace, SFMono-Regular, Consolas, monospace; }',
   }
   if (reference) reference.updateConfiguration(configuration)
@@ -42,11 +44,6 @@ function applyLanguage() {
     reference = Scalar.createApiReference('#app', configuration)
   }
 }
-select.addEventListener('change', () => {
-  preference = readPreference(select.value)
-  try { localStorage.setItem(LANGUAGE_KEY, preference) } catch { /* Keep selection in memory. */ }
-  applyLanguage()
-})
 window.addEventListener('languagechange', () => { if (preference === 'auto') applyLanguage() })
 const header = document.querySelector('.site-header')
 const measureHeader = () => document.documentElement.style.setProperty('--site-header-height', `${header.getBoundingClientRect().height}px`)

@@ -61,9 +61,11 @@ Edit the English introduction in `content/overview.md` and translations in `cont
 
 The build generates `/openapi/{en,zh,zh-TW,ru}.json` and an English `/openapi.json` for compatibility. Header downloads follow the active language. Translated tags use `x-displayName` so operation anchors remain stable when switching languages.
 
-The fixed header measures its rendered height with ResizeObserver and passes `--scalar-custom-header-height` to Scalar so anchors, navigation, and mobile layouts clear the header. The favicon is shared with the PeanutMap website (`public/favicon.ico`).
+The compact fixed header uses Scalar-aligned neutral colors and a keyboard-accessible language menu. It measures its rendered height with ResizeObserver and passes `--scalar-custom-header-height` to Scalar so anchors, navigation, and mobile layouts clear the header. The favicon is shared with the PeanutMap website (`public/favicon.ico`).
 Scalar renders endpoint navigation, schema details, search, JSON download, and built-in multilingual request snippets, including cURL, Java, Node.js, Python, Go, and other supported clients.
-There are no hand-written per-language demo downloads.
+There are no hand-written per-language demo downloads. Every request code card has its own language picker: choosing Python in one endpoint does not change Java or cURL in another. The global Client Libraries control is hidden.
+
+`scripts/scalar-adapter.mjs` applies a single, guarded compatibility adjustment to the **copied** Scalar 1.87.0 standalone bundle. Scalar CodeExample already maintains local selection; the adapter suppresses its workspace-wide selection event in reference mode while preserving API-client mode. It does not modify node_modules, generate replacement snippets, or access Vue internals. The expected upstream SHA-256 and unique match are checked at build time: a package upgrade requires reviewing the adapter rather than silently falling back to linked selections.
 
 ## Runtime boundaries
 
