@@ -4,6 +4,7 @@ import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { validateSpec } from './validate-spec.mjs'
 import { locales, localizeSpec } from './localize-spec.mjs'
+import { isolateOperationClients } from './scalar-adapter.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const dist = resolve(root, 'dist')
@@ -16,6 +17,8 @@ await mkdir(dist, { recursive: true })
 await cp(resolve(root, 'src'), dist, { recursive: true })
 await cp(resolve(root, 'public'), dist, { recursive: true })
 await cp(resolve(scalarDist, 'browser'), resolve(dist, 'scalar'), { recursive: true, filter: path => !path.endsWith('.map') })
+const standalone = resolve(dist, 'scalar/standalone.js')
+await writeFile(standalone, isolateOperationClients(await readFile(standalone)))
 await mkdir(resolve(dist, 'openapi'), { recursive: true })
 for (const locale of locales) {
   const overviewPath = locale === 'en' ? 'content/overview.md' : `content/${locale}/overview.md`
