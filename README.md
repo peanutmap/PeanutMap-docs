@@ -8,3 +8,4 @@ Prebuilt static website for Cloudflare Pages. No dependency installation or buil
 - Custom domain: `api-docs.peanutmap.org`
 
 `index.html`, `scalar/`, `openapi/`, and all assets are already built and committed at the repository root.
+
