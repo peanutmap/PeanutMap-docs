@@ -3,7 +3,7 @@
   "info": {
     "title": "PeanutMap API",
     "version": "1.0.0",
-    "description": "Updated: 2026-12-19. API origin: `https://api.peanutmap.org`. Business endpoint prefix: `/api/v1`.\nBrowse endpoints in the sidebar and switch languages in the code sample panel. Download the [OpenAPI document](/openapi.json) for Postman, Apifox, or your own tooling.\n\nThis reference does not send live requests. Run copied requests in your own environment; successful empty queries also consume quota.\n\n## Get an API Key\n\nSign in to [Account Center → API Keys](https://www.peanutmap.org/#/account/personalcenter?tab=7)\nand create a key with the required scopes, subject to your account entitlements.\nA newly created secret is displayed only once; store it securely.\nA browser login token cannot replace an API Key. Keep keys out of browser-side code, URLs, and repositories.\n\nApplications read the key from `PEANUTMAP_API_KEY`. In Bash, use hidden input to keep the value out of command history:\n\n```bash\nread -r -s -p 'PeanutMap API Key: ' PEANUTMAP_API_KEY\nprintf '\\n'\nexport PEANUTMAP_API_KEY\n```\n\nAll business requests require `Authorization: Bearer <API_KEY>`.\nPOST requests also require `Content-Type: application/json`.\n\n## Make Your First Calls\n\nRead your account and API balances first, then retrieve the result window and time policy.\nThese metadata calls do not consume query quota but remain subject to rate limits.\n\n```bash\ncurl --silent --show-error --fail-with-body --max-time 30 \\\n  -H \"Authorization: Bearer ${PEANUTMAP_API_KEY:?Set PEANUTMAP_API_KEY}\" \\\n  https://api.peanutmap.org/api/v1/userinfo\n\ncurl --silent --show-error --fail-with-body --max-time 30 \\\n  -H \"Authorization: Bearer ${PEANUTMAP_API_KEY:?Set PEANUTMAP_API_KEY}\" \\\n  https://api.peanutmap.org/api/v1/search/policy\n\ncurl --silent --show-error --fail-with-body --max-time 30 \\\n  -H \"Authorization: Bearer ${PEANUTMAP_API_KEY:?Set PEANUTMAP_API_KEY}\" \\\n  -H 'Content-Type: application/json' \\\n  --data '{\"sql_text\":\"ip=\\\"203.0.113.10\\\" && port=\\\"443\\\"\",\"page\":1,\"page_size\":1}' \\\n  https://api.peanutmap.org/api/v1/search/data\n```\n\nThe example IP addresses and domains are documentation placeholders. Replace them with your actual query targets; matches are not guaranteed.\n**Successful queries consume quota even when no records match.**\n`sql_text` contains plain DSL, not SQL. Do not Base64-encode it.\nThe curl examples require version 7.76 or later for `--fail-with-body`.\n\n### Parameter Rules\n\n- Request bodies must be JSON objects. Unknown fields, explicit `null`, and incorrect types are rejected.\n- Search and batch use `page_size`. Service history, IP service lists, and both cursor lists use `pageSize`.\n  Page numbers start at 1. The protocol maximum page size is 100; smaller plan limits may apply.\n  Search defaults to 10 records per page; other paginated endpoints default to 20.\n- `sql_text` allows at most 4096 UTF-8 bytes, 256 tokens, and 12 nesting levels.\n  `sql_list` accepts 1–1000 complete expressions, subject to the plan's batch limit.\n  Expressions are trimmed, deduplicated, and combined with OR.\n- Rank accepts exactly one of `sql_text` and `sql_list`, with no pagination parameters.\n- IP details and IP statistics do not accept pagination parameters.\n  IP parameters accept a single IPv4 or IPv6 address. For CIDR, use the DSL, such as `ip=\"203.0.113.0/24\"`.\n- `/search/history` also accepts string parameters `host` and `protocol` to narrow the observation scope.\n- The domain parameter in `/domain/*` must be ASCII or punycode, not a complete URL.\n\n### Time Ranges\n\n`/search/*`, `/ip/info`, `/ip/port`, and `/ip/statistics` accept `time_range`:\n`1m`, `6m`, `1y`, or `custom`. Omitting it uses the current administrator-configured default.\nAccount entitlements, the result window, and the maximum custom duration still apply.\n\n```json\n{\n  \"sql_text\": \"port=\\\"443\\\"\",\n  \"page\": 1,\n  \"page_size\": 1,\n  \"time_range\": \"custom\",\n  \"from\": \"2026-12-01T00:00:00Z\",\n  \"to\": \"2026-12-02T00:00:00Z\"\n}\n```\n\n`from` and `to` are used only with `custom`. Supply both as RFC3339 timestamps with a timezone.\nThe interval is inclusive at the start and exclusive at the end: `[from,to)`.\n`/ip/domain` and both `/domain/*` endpoints do not accept time parameters.\n\n### Pagination and Completeness\n\nSearch and service lists return `total`, `accessible_total`, and `result_window`.\nPage only within the accessible window. Asset counts use observations as their unit;\nthey are not counts of unique IP addresses or machines. Results are live rather than a frozen snapshot.\n\nIP-associated domains and DNS history use `cursor` pagination.\nOmit the cursor on the first request, then return `nextCursor` unchanged.\nContinue according to `hasMore`: an empty `list` can still have a next page.\n`total: null` means the total is unknown. Keep the original IP/domain and other query parameters\nwhen advancing, and set a maximum page count and quota budget.\n\n## Responses and Billing\n\nSuccess requires HTTP 200 and numeric `code: 0`, with `msg` and `requestId`.\nSearch records are in `list[].entry`, service observations are in `list[]`, and details are in `data`.\nParse each endpoint's response shape separately and preserve nulls, missing fields, and truncation markers.\n\n- `/userinfo` returns current balances for all five dimensions in `data.usage.items` without query charges.\n  Successful queries return the two settled dimensions in top-level `usage.items`.\n  Inspect `feature_code/charged/used/reserved/remaining`.\n- Each successful query, including empty results, consumes `api.request=1` plus its business dimension.\n  Batch business usage is charged by the number of unique complete expressions after trimming.\n- API quota is separate from Web result rows and long-term credits.\n  Unlimited `limit/remaining` values are `null`.\n- Query responses show snapshots for the actual settlement periods;\n  userinfo shows the current periods at read time. Concurrent calls may change balances.\n- `X-Request-ID` does not provide idempotency or free retries.\n  A disconnect or client timeout after settlement may already have consumed quota; retrying is a new call.\n  The examples do not automatically retry paid queries. Define retry budgets and a process\n  for uncertain settlement before using retries in production.\n\nCurrent DNS results distinguish the latest attempt, latest definitive result, and latest positive result\nfor each source/scope/qtype. A failed latest attempt does not establish that an earlier positive record is still current.\nAn `unavailable` value in `whois_status/icp_status/risk_status` means data is unavailable;\ndo not interpret it as zero risk or manufacture missing fields.\n\n## Error Handling\n\n| HTTP | Action |\n| --- | --- |\n| 400 | Correct field names, types, DSL, time ranges, or the cursor before retrying |\n| 401 | Check the Bearer header, key completeness, expiry, and revocation status |\n| 403 | Check key scopes, account status, and plan entitlements |\n| 404 / 405 | Verify the path and method; do not reuse another provider's endpoints |\n| 413 / 415 | Reduce the request body size or send JSON with the correct Content-Type |\n| 422 | Narrow the query or time range to the readable window |\n| 429 | Use `error_code` to distinguish rate limits from exhausted quota; honor `Retry-After` when supplied |\n| 500 / 503 | Preserve `requestId` and assess possible settlement before deciding whether to retry |\n\nError responses include `code/msg/error_code/requestId`. Receiving JSON alone does not establish success.\nFor support, contact `admin@peanutmap.org` with the request time, a redacted request, HTTP status, and requestId.\nDo not include your API Key.\n\nFor the full Agent usage guide, see [agent.md](https://www.peanutmap.org/agent.md).\n\n## Response text search\n\nUse `header=\"nginx\"` for an HTTP response header phrase, `banner=\"nginx\"` for a service banner or service response phrase, and `response=\"nginx\"` for any indexed response text. The fields use analyzed phrase matching, not regular expressions or arbitrary byte substrings. Combine them with `&&`, `||`, parentheses, and `!=`, for example `header=\"nginx\" && port=\"443\"`. Only indexed response projections are searched; evidence retained only in raw storage is outside this search coverage.\n",
+    "description": "Updated: 2026-12-19. API origin: `https://api.peanutmap.org`. Business endpoint prefix: `/api/v1`.\nBrowse endpoints in the sidebar and switch languages in the code sample panel. Download the [OpenAPI document](/openapi.json) for Postman, Apifox, or your own tooling.\n\nThis reference does not send live requests. Run copied requests in your own environment; successful empty queries also consume quota.\n\n## Get an API Key\n\nSign in to [Account Center → API Keys](https://www.peanutmap.org/#/account/personalcenter?tab=7)\nand create a key with the required scopes, subject to your account entitlements.\nA newly created secret is displayed only once; store it securely.\nA browser login token cannot replace an API Key. Keep keys out of browser-side code, URLs, and repositories.\n\nApplications read the key from `PEANUTMAP_API_KEY`. In Bash, use hidden input to keep the value out of command history:\n\n```bash\nread -r -s -p 'PeanutMap API Key: ' PEANUTMAP_API_KEY\nprintf '\\n'\nexport PEANUTMAP_API_KEY\n```\n\nAll business requests require `Authorization: Bearer <API_KEY>`.\nPOST requests also require `Content-Type: application/json`.\n\n## Make Your First Calls\n\nRead your account and API balances first, then retrieve the result window and time policy.\nThese metadata calls do not consume query quota but remain subject to rate limits.\n\n```bash\ncurl --silent --show-error --fail-with-body --max-time 30 \\\n  -H \"Authorization: Bearer ${PEANUTMAP_API_KEY:?Set PEANUTMAP_API_KEY}\" \\\n  https://api.peanutmap.org/api/v1/userinfo\n\ncurl --silent --show-error --fail-with-body --max-time 30 \\\n  -H \"Authorization: Bearer ${PEANUTMAP_API_KEY:?Set PEANUTMAP_API_KEY}\" \\\n  https://api.peanutmap.org/api/v1/search/policy\n\ncurl --silent --show-error --fail-with-body --max-time 30 \\\n  -H \"Authorization: Bearer ${PEANUTMAP_API_KEY:?Set PEANUTMAP_API_KEY}\" \\\n  -H 'Content-Type: application/json' \\\n  --data '{\"sql_text\":\"ip=\\\"203.0.113.10\\\" && port=\\\"443\\\"\",\"page\":1,\"page_size\":1}' \\\n  https://api.peanutmap.org/api/v1/search/data\n```\n\nThe example IP addresses and domains are documentation placeholders. Replace them with your actual query targets; matches are not guaranteed.\n**Successful queries consume quota even when no records match.**\n`sql_text` contains plain DSL, not SQL. Do not Base64-encode it.\nThe curl examples require version 7.76 or later for `--fail-with-body`.\n\n### Parameter Rules\n\n- Request bodies must be JSON objects. Unknown fields, explicit `null`, and incorrect types are rejected.\n- Search and batch use `page_size`. Service history, IP service lists, and both cursor lists use `pageSize`.\n  Page numbers start at 1. The protocol maximum page size is 100; smaller plan limits may apply.\n  Search defaults to 10 records per page; other paginated endpoints default to 20.\n- `sql_text` allows at most 4096 UTF-8 bytes, 256 tokens, and 12 nesting levels.\n  `sql_list` accepts 1–1000 complete expressions, subject to the plan's batch limit.\n  Expressions are trimmed, deduplicated, and combined with OR.\n- Rank accepts exactly one of `sql_text` and `sql_list`, with no pagination parameters.\n- IP details and IP statistics do not accept pagination parameters.\n  IP parameters accept a single IPv4 or IPv6 address. For CIDR, use the DSL, such as `ip=\"203.0.113.0/24\"`.\n- `/search/history` also accepts string parameters `host` and `protocol` to narrow the observation scope.\n- The domain parameter in `/domain/*` must be ASCII or punycode, not a complete URL.\n\n### Time Ranges\n\n`/search/*`, `/ip/info`, `/ip/port`, and `/ip/statistics` accept `time_range`:\n`1m`, `6m`, `1y`, or `custom`. Omitting it uses the current administrator-configured default.\nAccount entitlements, the result window, and the maximum custom duration still apply.\n\n```json\n{\n  \"sql_text\": \"port=\\\"443\\\"\",\n  \"page\": 1,\n  \"page_size\": 1,\n  \"time_range\": \"custom\",\n  \"from\": \"2026-12-01T00:00:00Z\",\n  \"to\": \"2026-12-02T00:00:00Z\"\n}\n```\n\n`from` and `to` are used only with `custom`. Supply both as RFC3339 timestamps with a timezone.\nThe interval is inclusive at the start and exclusive at the end: `[from,to)`.\n`/ip/domain` and both `/domain/*` endpoints do not accept time parameters.\n\n### Pagination and Completeness\n\nSearch and service lists return `total`, `accessible_total`, and `result_window`.\nPage only within the accessible window. Asset counts use observations as their unit;\nthey are not counts of unique IP addresses or machines. Results are live rather than a frozen snapshot.\n\nIP-associated domains and DNS history use `cursor` pagination.\nOmit the cursor on the first request, then return `nextCursor` unchanged.\nContinue according to `hasMore`: an empty `list` can still have a next page.\n`total: null` means the total is unknown. Keep the original IP/domain and other query parameters\nwhen advancing, and set a maximum page count and quota budget.\n\n## Responses and Billing\n\nSuccess requires HTTP 200 and numeric `code: 0`, with `msg` and `requestId`.\nSearch records are in `list[].entry`, service observations are in `list[]`, and details are in `data`.\nParse each endpoint's response shape separately and preserve nulls, missing fields, and truncation markers.\n\n- `/userinfo` returns current balances for all five dimensions in `data.usage.items` without query charges.\n  Successful queries return the two settled dimensions in top-level `usage.items`.\n  Inspect `feature_code/charged/used/reserved/remaining`.\n- Each successful query, including empty results, consumes `api.request=1` plus its business dimension.\n  Batch business usage is charged by the number of unique complete expressions after trimming.\n- API quota is separate from Web result rows and long-term credits.\n  Unlimited `limit/remaining` values are `null`.\n- Query responses show snapshots for the actual settlement periods;\n  userinfo shows the current periods at read time. Concurrent calls may change balances.\n- `X-Request-ID` does not provide idempotency or free retries.\n  A disconnect or client timeout after settlement may already have consumed quota; retrying is a new call.\n  The examples do not automatically retry paid queries. Define retry budgets and a process\n  for uncertain settlement before using retries in production.\n\nCurrent DNS results distinguish the latest attempt, latest definitive result, and latest positive result\nfor each source/scope/qtype. A failed latest attempt does not establish that an earlier positive record is still current.\nAn `unavailable` value in `whois_status/icp_status/risk_status` means data is unavailable;\ndo not interpret it as zero risk or manufacture missing fields.\n\n## Error Handling\n\n| HTTP | Action |\n| --- | --- |\n| 400 | Correct field names, types, DSL, time ranges, or the cursor before retrying |\n| 401 | Check the Bearer header, key completeness, expiry, and revocation status |\n| 403 | Check key scopes, account status, and plan entitlements |\n| 404 / 405 | Verify the path and method; do not reuse another provider's endpoints |\n| 413 / 415 | Reduce the request body size or send JSON with the correct Content-Type |\n| 422 | Narrow the query or time range to the readable window |\n| 429 | Use `error_code` to distinguish rate limits from exhausted quota; honor `Retry-After` when supplied |\n| 500 / 503 | Preserve `requestId` and assess possible settlement before deciding whether to retry |\n\nError responses include `code/msg/error_code/requestId`. Receiving JSON alone does not establish success.\nFor support, contact `admin@peanutmap.org` with the request time, a redacted request, HTTP status, and requestId.\nDo not include your API Key.\n\nFor the full Agent usage guide, see [agent.md](https://www.peanutmap.org/agent.md).\n\n## Response text search\n\nUse `header=\"nginx\"` for an HTTP response header phrase, `banner=\"nginx\"` for a service banner or service response phrase, and `response=\"nginx\"` for any indexed response text. The fields use analyzed phrase matching, not regular expressions or arbitrary byte substrings. Combine them with `&&`, `||`, parentheses, and `!=`, for example `header=\"nginx\" && port=\"443\"`. Only indexed response projections are searched; evidence retained only in raw storage is outside this search coverage.\n\n## Query Known Subdomains\n\n`POST /api/v1/domain/sub_list` returns concrete stored names under a parent domain\nat all levels. It excludes the parent and wildcard patterns and never starts\nDNS resolution or scans. Coverage depends on stored evidence.\n\n```bash\ncurl --silent --show-error --fail-with-body --max-time 30 \\\n  --request POST \\\n  --header \"Authorization: Bearer ${PEANUTMAP_API_KEY:?Set PEANUTMAP_API_KEY}\" \\\n  --header 'Content-Type: application/json' \\\n  --data '{\"domain\":\"example.com\",\"pageSize\":10,\"includeTotal\":true}' \\\n  https://api.peanutmap.org/api/v1/domain/sub_list\n```\n\nOptional fields are `query` (literal substring, at most 100 UTF-8 bytes),\n`pageSize` (default 10, 1–50 within the plan limit), `cursor`, and `includeTotal`\n(default false). No depth, page number, or time filter is accepted. Names are in\n`list[].domain`; send `nextCursor` unchanged with the same filters while\n`hasMore` is true. Changing filters starts a new first page.\n\nWith `includeTotal=true`, `total` is the exact distinct matching count and\n`totalPages=ceil(total/pageSize)`; empty matches yield zero. Otherwise both are\nnull. Omit it on later pages to avoid recounting; data remains live across pages.\nEvery successful page, including an empty one, charges `api.request=1` and\n`asset.detail=1`, independent of the row count or totals. Failures release the\nreservation. The response includes the normal `requestId` and `usage` snapshot.\n",
     "contact": {
       "name": "PeanutMap support",
       "email": "admin@peanutmap.org",
@@ -894,6 +894,87 @@
               "example": {
                 "domain": "example.com",
                 "pageSize": 20
+              }
+            }
+          }
+        },
+        "x-metered": true,
+        "x-required-scope": "asset.detail",
+        "tags": [
+          "DNS intelligence"
+        ]
+      }
+    },
+    "/api/v1/domain/sub_list": {
+      "post": {
+        "operationId": "domainSubdomains",
+        "summary": "Known subdomains",
+        "description": "Read unique stored subdomain names at all levels, excluding the parent and wildcard patterns. No active DNS or scans. Cursor pagination is live, not a frozen snapshot. includeTotal=true returns exact totals for the filter under the bounded query budget. Success including empty results charges api.request=1 plus asset.detail=1. Failures release reservations. No idempotent free retries.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "example": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainSubdomainsResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request rejected or dependency unavailable. No speculative balance. See error_code. RATE_LIMITED includes Retry-After/retry_after.",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int64",
+                  "minimum": 1
+                }
+              },
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DomainSubdomainsRequest"
+              },
+              "example": {
+                "domain": "example.com",
+                "pageSize": 10,
+                "includeTotal": true
               }
             }
           }
@@ -2919,6 +3000,138 @@
           "domain"
         ],
         "additionalProperties": false
+      },
+      "DomainSubdomainsResponse": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Envelope"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "usage": {
+                "$ref": "#/components/schemas/UsageSnapshot"
+              },
+              "list": {
+                "type": "array",
+                "maxItems": 50,
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "domain"
+                  ],
+                  "properties": {
+                    "domain": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "total": {
+                "type": "integer",
+                "format": "int64",
+                "nullable": true,
+                "minimum": 0,
+                "description": "Exact unique stored names matching the filter when includeTotal=true, otherwise null."
+              },
+              "hasMore": {
+                "type": "boolean"
+              },
+              "nextCursor": {
+                "type": "string"
+              },
+              "unit": {
+                "type": "string",
+                "enum": [
+                  "domain_name"
+                ]
+              },
+              "consistency": {
+                "type": "string",
+                "enum": [
+                  "live"
+                ]
+              },
+              "domain": {
+                "type": "string"
+              },
+              "totalPages": {
+                "type": "integer",
+                "format": "int64",
+                "nullable": true,
+                "minimum": 0,
+                "description": "ceil(total/pageSize), zero for empty results; null unless requested."
+              },
+              "pageSize": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 50
+              },
+              "query": {
+                "type": "string"
+              },
+              "depth": {
+                "type": "string",
+                "enum": [
+                  "all"
+                ],
+                "description": "Fixed compatibility marker; all levels are queried."
+              }
+            },
+            "required": [
+              "usage",
+              "list",
+              "total",
+              "hasMore",
+              "nextCursor",
+              "unit",
+              "consistency",
+              "domain",
+              "totalPages",
+              "pageSize",
+              "query",
+              "depth"
+            ],
+            "additionalProperties": true
+          }
+        ]
+      },
+      "DomainSubdomainsRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "domain"
+        ],
+        "properties": {
+          "domain": {
+            "type": "string",
+            "maxLength": 253,
+            "description": "Parent domain normalized with IDNA. All descendant levels are included; no active resolution or scans."
+          },
+          "query": {
+            "type": "string",
+            "maxLength": 100,
+            "default": "",
+            "description": "Literal substring of the subdomain prefix, at most 100 UTF-8 bytes."
+          },
+          "pageSize": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "default": 10,
+            "description": "A smaller plan page limit still applies."
+          },
+          "cursor": {
+            "type": "string",
+            "maxLength": 1024,
+            "description": "Opaque nextCursor. Restart without a cursor after changing filters."
+          },
+          "includeTotal": {
+            "type": "boolean",
+            "default": false,
+            "description": "Compute exact distinct totals under the query resource budget. Omit on cursor pages to avoid recounting."
+          }
+        }
       },
       "DomainCurrentResponse": {
         "allOf": [
